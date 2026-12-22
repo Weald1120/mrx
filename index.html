@@ -537,11 +537,11 @@
       .media-card:hover .media-poster img { transform:none; filter:none; }
     }
 
-    :root { --shared-glass-blur:1px; }
+    :root { --shared-glass-blur:2px; }
     .topbar {
       border-color:rgba(123,123,128,.34);
       background:radial-gradient(300px 78px at var(--top-glass-x,18%) var(--top-glass-y,0%),rgba(255,255,255,.52),transparent 82%),radial-gradient(240px 46px at 10% 0,rgba(255,255,255,.30),transparent 82%),linear-gradient(118deg,rgba(255,255,255,.48),rgba(250,250,252,.26) 46%,rgba(226,226,232,.40));
-      -webkit-backdrop-filter:blur(var(--shared-glass-blur)) saturate(1.62) contrast(1.07); backdrop-filter:blur(var(--shared-glass-blur)) saturate(1.62) contrast(1.07);
+      -webkit-backdrop-filter:url(#glassLensTop) saturate(1.62) contrast(1.07); backdrop-filter:url(#glassLensTop) saturate(1.62) contrast(1.07);
       box-shadow:0 13px 30px rgba(0,0,0,.10),0 2px 7px rgba(0,0,0,.045),inset 0 1px 0 rgba(255,255,255,.99),inset 0 -1px 0 rgba(72,72,78,.18),inset 1px 0 0 rgba(255,255,255,.90),inset -1px 0 0 rgba(85,85,92,.15),inset 0 0 16px rgba(255,255,255,.10);
     }
     .topbar::before {
@@ -554,7 +554,7 @@
     .nav {
       border-color:rgba(124,124,130,.38);
       background:radial-gradient(180px 54px at var(--glass-x,50%) var(--glass-y,0%),rgba(255,255,255,.54),transparent 82%),linear-gradient(180deg,rgba(255,255,255,.54),rgba(246,246,249,.34) 58%,rgba(224,224,231,.42));
-      -webkit-backdrop-filter:blur(var(--shared-glass-blur)) saturate(1.68) contrast(1.08); backdrop-filter:blur(var(--shared-glass-blur)) saturate(1.68) contrast(1.08);
+      -webkit-backdrop-filter:url(#glassLensNav) saturate(1.68) contrast(1.08); backdrop-filter:url(#glassLensNav) saturate(1.68) contrast(1.08);
       box-shadow:0 14px 30px rgba(0,0,0,.12),0 3px 7px rgba(0,0,0,.05),inset 0 1px 0 rgba(255,255,255,.99),inset 0 -1px 0 rgba(72,72,80,.19),inset 1px 0 0 rgba(255,255,255,.90),inset -1px 0 0 rgba(75,75,82,.16),inset 0 0 18px rgba(255,255,255,.10);
     }
     .nav::before {
@@ -631,6 +631,19 @@
       <div class="modal-side"></div>
     </div>
   </div>
+
+  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true" focusable="false">
+    <filter id="glassLensTop" x="0" y="0" width="100%" height="100%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur"/>
+      <feImage x="0" y="0" width="10" height="10" preserveAspectRatio="none" result="lensMap"/>
+      <feDisplacementMap in="blur" in2="lensMap" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="glassLensNav" x="0" y="0" width="100%" height="100%" filterUnits="objectBoundingBox" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur"/>
+      <feImage x="0" y="0" width="10" height="10" preserveAspectRatio="none" result="lensMap"/>
+      <feDisplacementMap in="blur" in2="lensMap" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
 
   <script>
 window.UPDATED = "2026-12-22";
@@ -979,6 +992,57 @@ window.TEACH = [
         glassNav.style.setProperty("--glass-x", "50%");
         glassNav.style.setProperty("--glass-y", "0%");
       });
+
+      // 液体玻璃镜片：穿过顶部栏 / 底部导航的内容在玻璃内放大 1.15 倍，并保留模糊（--shared-glass-blur）。
+      function renderGlassLens(filter, element, zoom) {
+        var rect = element.getBoundingClientRect();
+        var W = Math.max(1, Math.round(rect.width)), H = Math.max(1, Math.round(rect.height));
+        var amount = 1 / zoom - 1;
+        var span = Math.abs(amount) * Math.max(W, H);
+        var cw = 48, ch = Math.max(2, Math.round(48 * H / W));
+        var canvas = document.createElement("canvas");
+        canvas.width = cw; canvas.height = ch;
+        var ctx = canvas.getContext("2d");
+        var image = ctx.createImageData(cw, ch), data = image.data;
+        for (var y = 0; y < ch; y++) {
+          for (var x = 0; x < cw; x++) {
+            var dx = amount * ((x + 0.5) / cw - 0.5) * W;
+            var dy = amount * ((y + 0.5) / ch - 0.5) * H;
+            var at = (y * cw + x) * 4;
+            data[at] = Math.round(255 * Math.min(1, Math.max(0, 0.5 + dx / span)));
+            data[at + 1] = Math.round(255 * Math.min(1, Math.max(0, 0.5 + dy / span)));
+            data[at + 2] = 128;
+            data[at + 3] = 255;
+          }
+        }
+        ctx.putImageData(image, 0, 0);
+        var blurPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--shared-glass-blur"));
+        if (!(blurPx >= 0)) blurPx = 2;
+        filter.querySelector("feGaussianBlur").setAttribute("stdDeviation", blurPx);
+        var mapImage = filter.querySelector("feImage");
+        mapImage.setAttribute("width", W);
+        mapImage.setAttribute("height", H);
+        mapImage.setAttribute("href", canvas.toDataURL("image/png"));
+        filter.querySelector("feDisplacementMap").setAttribute("scale", span.toFixed(2));
+      }
+      function initGlassLens() {
+        [[document.getElementById("glassLensTop"), glassTopbar], [document.getElementById("glassLensNav"), glassNav]].forEach(function (pair) {
+          var filter = pair[0], element = pair[1];
+          if (!filter || !element) return;
+          var lastSize = "";
+          function update() {
+            var rect = element.getBoundingClientRect();
+            var size = Math.round(rect.width) + "x" + Math.round(rect.height);
+            if (size === lastSize) return;
+            lastSize = size;
+            renderGlassLens(filter, element, 1.15);
+          }
+          update();
+          if (window.ResizeObserver) new ResizeObserver(update).observe(element);
+          window.addEventListener("resize", update);
+        });
+      }
+      initGlassLens();
       document.querySelectorAll(".nav button").forEach(function (button) {
         button.addEventListener("click", function () { setPage(button.getAttribute("data-page")); });
       });
